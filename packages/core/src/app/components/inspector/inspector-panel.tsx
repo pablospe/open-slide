@@ -48,10 +48,12 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import type { DesignSystem } from '@/lib/design';
 import { type Paint, paintValue, readPaint } from '@/lib/inspector/color';
 import { findSlideSource } from '@/lib/inspector/fiber';
 import { hasOnlyInlineTextChildren } from '@/lib/inspector/inline-text';
 import { inspectorStatus, observeLocInstances } from '@/lib/inspector/source-location';
+import { swatchValue } from '@/lib/inspector/swatch-value';
 import { styleContext } from '@/lib/inspector/text-selection';
 import { useUntracedPick } from '@/lib/inspector/untraced-pick';
 import type { EditOp } from '@/lib/inspector/use-editor';
@@ -59,8 +61,10 @@ import { useAgentSocketConnected } from '@/lib/use-agent-socket';
 import { format, useLocale } from '@/lib/use-locale';
 import { cn, round2 } from '@/lib/utils';
 import type { Locale } from '../../../locale/types';
+import { useDesignPanelState } from '../style-panel/design-provider';
 import { ArrangeSections } from './arrange-panel';
 import { AssetPickerDialog } from './asset-picker-dialog';
+import { DesignTokenSwatches } from './design-token-swatches';
 import { type SelectedTarget, useInspector } from './inspector-provider';
 import { type PageInfo, PagePanel } from './page-panel';
 import { InspectorEmptyState, SourceLocationBar } from './source-location-bar';
@@ -107,10 +111,12 @@ export function InspectorPanel({
   page,
   constrain,
   onConstrainChange,
+  design,
 }: {
   page?: PageInfo;
   constrain: boolean;
   onConstrainChange: (constrain: boolean) => void;
+  design?: DesignSystem;
 }) {
   const {
     togglePanel,
@@ -125,16 +131,20 @@ export function InspectorPanel({
     setSelected,
     bufferOps,
     pendingCount,
+    pendingStyleValue,
     opsVersion,
     applyEdit,
     visual,
     committing,
   } = useInspector();
   const [snapshot, setSnapshot] = useState<ElementSnapshot | null>(null);
+  const styleValue = (target: SelectedTarget, key: 'color' | 'backgroundColor') =>
+    swatchValue(pendingStyleValue(target.line, target.column, key), target.anchor.style[key]);
   const [contentSelection, setContentSelection] = useState<ContentSelection | null>(null);
   const [rangeStylePreview, setRangeStylePreview] = useState<RangeStylePreview | null>(null);
   const reloadCounter = useReloadCounter();
   const untracedTag = useUntracedPick(slideId);
+  const designPanel = useDesignPanelState();
   const t = useLocale();
   const [instances, setInstances] = useState(0);
   useEffect(() => {
@@ -203,6 +213,12 @@ export function InspectorPanel({
           : Shapes;
   const selectedInlineRange =
     inlineEdit?.anchor === selected?.anchor && inlineSelection ? inlineSelection : null;
+  // Only an exported `design` reaches the canvas as `--osd-*` vars.
+  const palette = design
+    ? designPanel.dirty && designPanel.draft
+      ? designPanel.draft.palette
+      : design.palette
+    : null;
   const contentRange =
     !inlineEdit &&
     snapshot &&
@@ -472,6 +488,14 @@ export function InspectorPanel({
                 )}
                 {textSelected && (
                   <Section title={t.inspector.fillSection}>
+                    {palette && !contentRange && !rangeSelected && (
+                      <DesignTokenSwatches
+                        label={t.inspector.textColor}
+                        palette={palette}
+                        value={styleValue(selected, 'color')}
+                        onPick={(value) => applyTextStyle([set('color', value)])}
+                      />
+                    )}
                     <PropertyRow>
                       <ColorInput
                         label={t.inspector.textColor}
@@ -491,6 +515,14 @@ export function InspectorPanel({
                     snapshot.fill ? undefined : () => apply([set('backgroundColor', DEFAULT_FILL)])
                   }
                 >
+                  {palette && (
+                    <DesignTokenSwatches
+                      label={fillTitle}
+                      palette={palette}
+                      value={styleValue(selected, 'backgroundColor')}
+                      onPick={(value) => apply([set('backgroundColor', value)])}
+                    />
+                  )}
                   {snapshot.fill && (
                     <PropertyRow>
                       <ColorInput
