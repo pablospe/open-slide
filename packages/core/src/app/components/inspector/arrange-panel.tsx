@@ -34,6 +34,7 @@ import type { FramePatch } from '@/lib/inspector/use-visual-editor';
 import { canTransform, readCanvas, readFrame, readRotation } from '@/lib/inspector/visual-dom';
 import { useLocale } from '@/lib/use-locale';
 import { useInspector } from './inspector-provider';
+import { ResetPositionButton } from './reset-position-button';
 
 const MIN_SIZE = 8;
 
@@ -256,6 +257,11 @@ export function ArrangeSections({
               onClick={() => visual.arrange('back')}
             />
           </ButtonGroup>
+        </PropertyRow>
+        <PropertyRow>
+          <div className="col-span-2 min-w-0">
+            <ResetPositionButton disabled={blocked} />
+          </div>
         </PropertyRow>
       </Section>
 
