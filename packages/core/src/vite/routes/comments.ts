@@ -3,8 +3,8 @@ import type { ViteDevServer } from 'vite';
 import {
   b64urlEncode,
   buildMarker,
-  type CommentPayload,
   COMMENT_INTENTS,
+  type CommentPayload,
   findInsertion,
   isCommentIntent,
   newCommentId,
