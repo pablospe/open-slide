@@ -288,6 +288,9 @@ export type Locale = {
     resetAllOnly: string;
     resetNothing: string;
     resetKeptPosition: string;
+    snapThirds: string;
+    snapGrid: string;
+    gridSize: string;
     selectParent: string;
     restoreBlocked: string;
     copyFailed: string;

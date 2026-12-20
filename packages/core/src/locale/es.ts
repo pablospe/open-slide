@@ -291,6 +291,9 @@ export const es: Locale = {
       'Nada que restablecer: el editor no ha aplicado movimiento, rotación, tamaño ni capa.',
     resetKeptPosition:
       'Se mantuvo position: relative porque hay elementos anidados posicionados respecto a él.',
+    snapThirds: 'Tercios',
+    snapGrid: 'Cuadrícula',
+    gridSize: 'Tamaño de la cuadrícula',
     selectParent: 'Seleccionar contenedor',
     restoreBlocked: 'Guarda o deshaz antes los demás cambios.',
     copyFailed: 'No se pudo copiar este elemento.',
