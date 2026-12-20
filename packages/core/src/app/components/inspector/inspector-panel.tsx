@@ -51,7 +51,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { type Paint, paintValue, readPaint } from '@/lib/inspector/color';
 import { findSlideSource } from '@/lib/inspector/fiber';
 import { hasOnlyInlineTextChildren } from '@/lib/inspector/inline-text';
+import { inspectorStatus, observeLocInstances } from '@/lib/inspector/source-location';
 import { styleContext } from '@/lib/inspector/text-selection';
+import { useUntracedPick } from '@/lib/inspector/untraced-pick';
 import type { EditOp } from '@/lib/inspector/use-editor';
 import { useAgentSocketConnected } from '@/lib/use-agent-socket';
 import { format, useLocale } from '@/lib/use-locale';
@@ -61,6 +63,7 @@ import { ArrangeSections } from './arrange-panel';
 import { AssetPickerDialog } from './asset-picker-dialog';
 import { type SelectedTarget, useInspector } from './inspector-provider';
 import { type PageInfo, PagePanel } from './page-panel';
+import { InspectorEmptyState, SourceLocationBar } from './source-location-bar';
 
 type ElementSnapshot = {
   fontSize: number;
@@ -131,7 +134,18 @@ export function InspectorPanel({
   const [contentSelection, setContentSelection] = useState<ContentSelection | null>(null);
   const [rangeStylePreview, setRangeStylePreview] = useState<RangeStylePreview | null>(null);
   const reloadCounter = useReloadCounter();
+  const untracedTag = useUntracedPick(slideId);
   const t = useLocale();
+  const [instances, setInstances] = useState(0);
+  useEffect(() => {
+    const root = selected?.anchor.closest('[data-osd-canvas]');
+    if (!selected || !root) {
+      setInstances(0);
+      return;
+    }
+    return observeLocInstances(root, selected, setInstances);
+  }, [selected]);
+  const status = inspectorStatus({ selectionCount: selection.length, untracedTag, instances });
 
   useEffect(() => {
     void selected;
@@ -282,7 +296,7 @@ export function InspectorPanel({
       <CollapsibleSection title={t.inspector.sourceSection}>
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono text-[10.5px] text-muted-foreground">
-            &lt;{selected.anchor.tagName.toLowerCase()}&gt; · {selected.line}:{selected.column}
+            &lt;{selected.anchor.tagName.toLowerCase()}&gt;
           </span>
           <AgentWatchingBadge />
         </div>
@@ -351,6 +365,16 @@ export function InspectorPanel({
               <IconAction label={t.inspector.closeFormatPanel} icon={X} onClick={togglePanel} />
             </div>
           </>
+        }
+        banner={
+          selected && snapshot ? (
+            <SourceLocationBar
+              slideId={slideId}
+              selected={selected}
+              selection={selection}
+              status={status}
+            />
+          ) : undefined
         }
         footer={footer}
       >
@@ -567,9 +591,11 @@ export function InspectorPanel({
               </>
             )}
           </>
-        ) : page ? (
+        ) : status.kind === 'untraced' || !page ? (
+          <InspectorEmptyState slideId={slideId} status={status} />
+        ) : (
           <PagePanel page={page} />
-        ) : null}
+        )}
       </PanelShell>
     </div>
   );
