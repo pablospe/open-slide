@@ -32,6 +32,7 @@ import {
   type StructureEdit,
   useEditor,
 } from '@/lib/inspector/use-editor';
+import { useStepActions } from '@/lib/inspector/use-step-actions';
 import { useStructureEditor } from '@/lib/inspector/use-structure-editor';
 import { type TextEditRefusal, useTextEditCheck } from '@/lib/inspector/use-text-edit-check';
 import { useVisualEditor, type VisualEdit } from '@/lib/inspector/use-visual-editor';
@@ -454,6 +455,7 @@ type InspectorCtx = {
   bufferBatch: (edits: VisualEdit[], coalesceKey?: string) => void;
   visual: ReturnType<typeof useVisualEditor>;
   structure: ReturnType<typeof useStructureEditor>;
+  steps: ReturnType<typeof useStepActions>;
   removeElements: (targets: SelectedTarget[]) => void;
   selected: SelectedTarget | null;
   setSelected: (s: SelectedTarget | null) => void;
@@ -1381,6 +1383,16 @@ export function InspectorProvider({
     revisionRef,
   });
 
+  const steps = useStepActions({
+    active,
+    inlineEditing: !!inlineEdit,
+    committing,
+    slideId,
+    selection,
+    revision,
+    runEdits: structure.run,
+  });
+
   const cancelEdits = useCallback(() => {
     if (pendingRef.current.size === 0) {
       history.clear();
@@ -1776,6 +1788,7 @@ export function InspectorProvider({
       bufferBatch,
       visual,
       structure,
+      steps,
       removeElements,
       selected,
       setSelected,
@@ -1822,6 +1835,7 @@ export function InspectorProvider({
       bufferBatch,
       visual,
       structure,
+      steps,
       removeElements,
       selected,
       inlineEdit,

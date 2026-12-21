@@ -7,12 +7,14 @@ import {
   planAssetImport,
   type Splice,
 } from './edit-ops.ts';
+import { isStepOp, planStep, type StepOp } from './steps-ops.ts';
 
 export type StructureOp =
   // `jsx` clones a copied snapshot beside the element instead of its current source.
   | { kind: 'duplicate-element'; style?: Record<string, string>; jsx?: string }
   | { kind: 'insert-element'; jsx: string; assetPath?: string }
-  | { kind: 'copy-element' };
+  | { kind: 'copy-element' }
+  | StepOp;
 
 // An inserted snippet names its imported asset with this identifier; the
 // server swaps in the real import binding.
@@ -22,13 +24,16 @@ const SNIPPET_MAX_LENGTH = 200_000;
 
 export type StructurePlan =
   | { ok: true; splices: Splice[]; created?: number; jsx?: string }
-  | { ok: false; status: number; error: string };
+  | { ok: false; status: number; error: string; code?: string };
 
 type JsxContainer = t.JSXElement | t.JSXFragment;
 
 export function isStructureOp(op: { kind: string }): op is StructureOp {
   return (
-    op.kind === 'duplicate-element' || op.kind === 'insert-element' || op.kind === 'copy-element'
+    op.kind === 'duplicate-element' ||
+    op.kind === 'insert-element' ||
+    op.kind === 'copy-element' ||
+    isStepOp(op)
   );
 }
 
@@ -574,6 +579,7 @@ export function planStructure(source: string, offset: number, op: StructureOp): 
   if (!node) return fail('no JSX element at location');
   if (op.kind === 'insert-element') return planInsert(ast, source, node, op);
   if (!t.isJSXElement(node)) return fail('no JSX element at location');
+  if (isStepOp(op)) return planStep(ast, source, node, op);
   if (op.kind === 'copy-element') return { ok: true, splices: [], jsx: elementText(source, node) };
   return planDuplicate(ast, source, node, op);
 }

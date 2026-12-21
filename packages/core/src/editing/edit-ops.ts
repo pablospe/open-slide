@@ -873,7 +873,7 @@ type EnclosingComponent = {
 };
 
 // Smallest top-level capitalized function whose body covers `target`.
-function findEnclosingComponent(ast: t.File, target: t.Node): EnclosingComponent | null {
+export function findEnclosingComponent(ast: t.File, target: t.Node): EnclosingComponent | null {
   let best: EnclosingComponent | null = null;
   let bestSize = Number.POSITIVE_INFINITY;
   const targetStart = target.start ?? 0;

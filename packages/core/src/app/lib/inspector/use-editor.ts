@@ -18,7 +18,11 @@ export type EditOp =
 export type StructureOp =
   | { kind: 'duplicate-element'; style?: Record<string, string>; jsx?: string }
   | { kind: 'insert-element'; jsx: string; assetPath?: string }
-  | { kind: 'copy-element' };
+  | { kind: 'copy-element' }
+  | { kind: 'wrap-in-step'; instanceCount?: number }
+  | { kind: 'unwrap-step'; instanceCount?: number }
+  | { kind: 'move-step'; direction: 'earlier' | 'later'; instanceCount?: number }
+  | { kind: 'set-step-duration'; value: number | null; instanceCount?: number };
 
 export type Edit = { line: number; column: number; ops: EditOp[]; dependsOn?: number };
 

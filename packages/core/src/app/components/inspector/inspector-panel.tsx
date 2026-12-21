@@ -67,6 +67,7 @@ import { AssetPickerDialog } from './asset-picker-dialog';
 import { DesignTokenSwatches } from './design-token-swatches';
 import { type SelectedTarget, useInspector } from './inspector-provider';
 import { type PageInfo, PagePanel } from './page-panel';
+import { RevealSection } from './reveal-section';
 import { InspectorEmptyState, SourceLocationBar } from './source-location-bar';
 
 type ElementSnapshot = {
@@ -636,6 +637,7 @@ export function InspectorPanel({
                     </PropertyRow>
                   )}
                 </Section>
+                <RevealSection />
               </>
             )}
           </>
