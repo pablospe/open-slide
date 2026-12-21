@@ -7,6 +7,7 @@ import {
   planEdit,
   type Splice,
 } from './edit-ops.ts';
+import { isStepOp } from './steps-ops.ts';
 import { isStructureOp, pageRootOffset, planStructure, type StructureOp } from './structure-ops.ts';
 
 export type BatchEdit = {
@@ -53,6 +54,9 @@ function validStructureOp(edit: BatchEdit, op: StructureOp): boolean {
   if (op.kind === 'insert-element') return typeof op.jsx === 'string';
   if (edit.page !== undefined) return false;
   if (op.kind === 'copy-element') return true;
+  if (isStepOp(op)) {
+    return op.instanceCount === undefined || Number.isInteger(op.instanceCount);
+  }
   if (op.jsx !== undefined && typeof op.jsx !== 'string') return false;
   return (
     op.style === undefined ||

@@ -60,7 +60,7 @@ export function SaveBar() {
         else history.undo();
       } else if (committing) {
         return;
-      } else if (key === 's') {
+      } else if (key === 's' && !event.shiftKey) {
         event.preventDefault();
         event.stopImmediatePropagation();
         if (

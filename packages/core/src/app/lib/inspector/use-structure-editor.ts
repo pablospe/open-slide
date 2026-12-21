@@ -449,6 +449,7 @@ export function useStructureEditor({
 
   return useMemo(
     () => ({
+      run,
       hasClipboard,
       duplicate,
       copy,
@@ -460,6 +461,7 @@ export function useStructureEditor({
       insertImageFiles,
     }),
     [
+      run,
       hasClipboard,
       duplicate,
       copy,

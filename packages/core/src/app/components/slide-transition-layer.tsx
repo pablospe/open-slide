@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { stepPreview, useStepPreview } from '../lib/inspector/step-preview';
 import { SlidePageProvider } from '../lib/page-context';
 import type { Page } from '../lib/sdk';
 import {
@@ -33,6 +34,8 @@ type Props = {
   stepControllerRef?: MutableRefObject<StepController | null>;
   entryDirection?: EntryDirection;
   onStepAggregateChange?: (aggregate: StepAggregate) => void;
+  // Editor canvas only: follow the Reveal panel's step preview.
+  stepPreview?: boolean;
 };
 
 type Direction = 'forward' | 'backward';
@@ -700,6 +703,7 @@ export const SlideTransitionLayer = memo(function SlideTransitionLayer({
   stepControllerRef,
   entryDirection = 'jump',
   onStepAggregateChange,
+  stepPreview: previewEnabled = false,
 }: Props) {
   const [layers, setLayers] = useState<Layers>({
     current: index,
@@ -855,6 +859,18 @@ export const SlideTransitionLayer = memo(function SlideTransitionLayer({
 
   const noopControllerRef = useRef<StepController | null>(null);
   const activeControllerRef = stepControllerRef ?? noopControllerRef;
+  const preview = useStepPreview();
+  const previewRevealed = previewEnabled ? (preview.revealed ?? undefined) : undefined;
+  useLayoutEffect(() => {
+    if (previewEnabled) stepPreview.setPage(current);
+  }, [previewEnabled, current]);
+  const onCurrentAggregateChange = useCallback(
+    (aggregate: StepAggregate) => {
+      if (previewEnabled) stepPreview.reportAggregate(aggregate);
+      onStepAggregateChange?.(aggregate);
+    },
+    [previewEnabled, onStepAggregateChange],
+  );
 
   return (
     <div
@@ -883,11 +899,17 @@ export const SlideTransitionLayer = memo(function SlideTransitionLayer({
           className="absolute inset-0"
         >
           <SlidePageProvider index={current} total={total}>
+            {/* <Steps> reads its uncontrolled reveal state once on mount, so
+                leaving the editor preview remounts the page to reveal everything. */}
             <StepHost
+              key={previewRevealed === undefined ? 'live' : 'preview'}
               isActivePage
               entryDirection={entryDirection}
               controllerRef={activeControllerRef}
-              onAggregateChange={onStepAggregateChange}
+              controlledRevealed={previewRevealed}
+              onAggregateChange={
+                previewEnabled || onStepAggregateChange ? onCurrentAggregateChange : undefined
+              }
             >
               <SafePage page={CurrentPage} />
             </StepHost>
