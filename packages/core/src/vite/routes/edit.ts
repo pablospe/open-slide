@@ -13,7 +13,7 @@ import {
   resolveSlideEntryPath,
 } from './context.ts';
 
-// POST /__edit                applyEdit({ slideId, line, column, ops })
+// POST /__edit                applyEdit({ slideId, line, column, ops, dryRun? })
 // POST /__edit/revert-asset   applyRevertAsset({ slideId, assetPath })
 // POST /__edit/batch          applyEdit × N — single FS write per request
 // POST /__edit/restore        undo or redo a duplicated/inserted element { token, direction }
@@ -23,6 +23,8 @@ type EditBody = {
   line?: number;
   column?: number;
   ops?: EditOp[];
+  // Plans the edit without writing and answers with the planner's verdict.
+  dryRun?: boolean;
 };
 
 type EditBatchBody = {
@@ -77,6 +79,16 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
           if (source === null) return json(res, 404, { error: 'slide not found' });
 
           const result = applyEdit(source, line, column, ops);
+          // A refusal is the expected answer to a dry run, not a failed request.
+          if (body.dryRun === true) {
+            return json(res, 200, {
+              dryRun: true,
+              ok: result.ok,
+              ...(result.ok ? {} : { error: result.error }),
+              ...(!result.ok && result.code ? { code: result.code } : {}),
+              ...(!result.ok && result.callSites ? { callSites: result.callSites } : {}),
+            });
+          }
           if (!result.ok) return json(res, result.status, { error: result.error });
           const changed = result.source !== source;
           if (changed) await fs.writeFile(file, result.source, 'utf8');

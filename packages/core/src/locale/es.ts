@@ -239,6 +239,12 @@ export const es: Locale = {
       'Este <{tag}> viene del diseño o de un componente importado, no de {file}. Elige un elemento escrito en ese archivo.',
     sharedInstancesHint:
       'Se renderiza {count} veces desde esta línea. Los cambios de estilo afectan a todas las copias.',
+    dynamicTextHint:
+      'Contiene texto dinámico calculado en el código, así que no se puede editar aquí. Edítalo en el código.',
+    dynamicTextSharedHint:
+      'Contiene texto dinámico y se renderiza {count} veces desde una definición compartida. Edítalo en el código.',
+    textEditRefused:
+      'Este texto contiene texto dinámico calculado en el código. Edítalo en el código.',
     rotateHandle: 'Rotar elemento',
     resizeHandle: 'Redimensionar {handle}',
     layoutSection: 'Diseño',

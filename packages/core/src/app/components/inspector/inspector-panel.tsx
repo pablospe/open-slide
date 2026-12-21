@@ -124,6 +124,7 @@ export function InspectorPanel({
     inlineSelection,
     startInlineEdit,
     stopInlineEdit,
+    textRefusal,
     applyInlineStyle,
     slideId,
     selected,
@@ -221,6 +222,7 @@ export function InspectorPanel({
     : null;
   const contentRange =
     !inlineEdit &&
+    !textRefusal &&
     snapshot &&
     snapshot.text !== null &&
     contentSelection &&
@@ -458,11 +460,25 @@ export function InspectorPanel({
                       <IconAction
                         label={t.inspector.editText}
                         icon={PencilLine}
+                        disabled={!!textRefusal}
                         onClick={() => startInlineEdit(selected)}
                       />
                     }
                   >
+                    {textRefusal && (
+                      <p
+                        data-text-refusal={textRefusal.code}
+                        className="text-[11px] leading-relaxed text-muted-foreground"
+                      >
+                        {Math.max(instances, textRefusal.callSites) > 1
+                          ? format(t.inspector.dynamicTextSharedHint, {
+                              count: Math.max(instances, textRefusal.callSites),
+                            })
+                          : t.inspector.dynamicTextHint}
+                      </p>
+                    )}
                     <ContentField
+                      readOnly={!!textRefusal}
                       snapshot={snapshot}
                       apply={apply}
                       onFocus={stopInlineEdit}
@@ -745,11 +761,13 @@ function stylePreviewFromOps(ops: Array<Extract<EditOp, { kind: 'set-style' }>>)
 }
 
 function ContentField({
+  readOnly,
   snapshot,
   apply,
   onFocus,
   onSelectionChange,
 }: {
+  readOnly: boolean;
   snapshot: ElementSnapshot;
   apply: (ops: EditOp[]) => void;
   onFocus: () => void;
@@ -774,6 +792,7 @@ function ContentField({
 
   return (
     <Textarea
+      readOnly={readOnly}
       aria-label={t.inspector.elementTextPlaceholder}
       onFocus={onFocus}
       value={local}
