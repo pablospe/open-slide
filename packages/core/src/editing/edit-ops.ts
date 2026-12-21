@@ -17,9 +17,31 @@ export type EditOp =
   | { kind: 'replace-placeholder-with-image'; assetPath: string }
   | { kind: 'remove-element' };
 
-export type ApplyEditResult =
-  | { ok: true; source: string }
-  | { ok: false; status: number; error: string };
+export type TextRefusal = 'dynamic-text';
+
+// `callSites` comes with a 'dynamic-text' refusal: how many times the text's
+// definition is rendered through this file's components.
+type EditFailure = {
+  ok: false;
+  status: number;
+  error: string;
+  code?: TextRefusal;
+  callSites?: number;
+};
+
+export type ApplyEditResult = { ok: true; source: string } | EditFailure;
+
+const DYNAMIC_TEXT_ERROR =
+  'the element renders text from code, so the rendered text has no single literal to write back to';
+
+function refuseDynamicText(ast: t.File, element: t.JSXElement): EditFailure {
+  const callSites = componentRenderCount(ast, element);
+  const error =
+    callSites > 1
+      ? `${DYNAMIC_TEXT_ERROR}; it is rendered ${callSites} times from one definition`
+      : DYNAMIC_TEXT_ERROR;
+  return { ok: false, status: 422, error, code: 'dynamic-text', callSites };
+}
 
 export type Splice = { from: number; to: number; text: string };
 
@@ -225,7 +247,9 @@ export function findElementForEdit(
   if (
     hasOnlyTextOps(ops) &&
     element &&
-    (elementTextMatches(element, prevText) || elementTextCandidateMatches(ast, element, prevText))
+    (elementTextMatches(element, prevText) ||
+      elementTextCandidateMatches(ast, element, prevText) ||
+      hasMixedText(element))
   ) {
     return element;
   }
@@ -484,6 +508,31 @@ function collectTextCandidates(element: JsxParent, out: TextCandidate[]): void {
       collectTextCandidates(child, out);
     }
   }
+}
+
+function isLiteralExpression(expr: t.Expression | t.JSXEmptyExpression): boolean {
+  return t.isStringLiteral(expr) || t.isNumericLiteral(expr) || t.isJSXEmptyExpression(expr);
+}
+
+function hasDynamicText(element: JsxParent): boolean {
+  return element.children.some((child) => {
+    if (t.isJSXExpressionContainer(child)) return !isLiteralExpression(child.expression);
+    if (t.isJSXSpreadChild(child)) return true;
+    return (t.isJSXElement(child) || t.isJSXFragment(child)) && hasDynamicText(child);
+  });
+}
+
+// Literal text next to expression output: the DOM shows both, but only the
+// literals exist in source, so the rendered text cannot be written back whole.
+function hasMixedText(element: JsxParent): boolean {
+  return hasOwnText(element) && hasDynamicText(element);
+}
+
+// A mixed element is only editable when every visible character is literal,
+// i.e. its expressions currently render nothing.
+function mixedTextMatches(element: t.JSXElement, prevText: string | undefined): boolean {
+  if (prevText === undefined) return false;
+  return textMatchesExpected(textRangeContent(collectTextRangeParts(element)), prevText);
 }
 
 function collectTextRangeParts(element: JsxParent): TextRangePart[] {
@@ -878,21 +927,46 @@ function componentDestructuresProp(fn: EnclosingComponent['fn'], propName: strin
   return false;
 }
 
+// How many times `element` is rendered through this file's components: a
+// footer used once inside a page layout used on every page counts per page.
+// Recursion stops at a component already on the path.
+function componentRenderCount(
+  ast: t.File,
+  element: t.Node,
+  seen: ReadonlySet<string> = new Set(),
+): number {
+  const component = findEnclosingComponent(ast, element);
+  if (!component || seen.has(component.name)) return 1;
+  const path = new Set(seen).add(component.name);
+  let count = 0;
+  walkAll(ast, (node) => {
+    if (!t.isJSXOpeningElement(node)) return;
+    if (!t.isJSXIdentifier(node.name) || node.name.name !== component.name) return;
+    count += componentRenderCount(ast, node, path);
+  });
+  return Math.max(count, 1);
+}
+
 function collectCallSiteCandidates(ast: t.Node, componentName: string): TextCandidate[] {
   const out: TextCandidate[] = [];
   walkJsx(ast, (n) => {
     if (!t.isJSXElement(n)) return;
     const elName = n.openingElement.name;
     if (t.isJSXIdentifier(elName) && elName.name === componentName) {
+      // The whole text is kept as rendered so a preserved-whitespace prevText
+      // still finds it; matching collapses it when that is allowed.
+      const whole = textRangeContent(collectTextRangeParts(n));
+      const collapsed = collapseText(whole);
+      // Its literals are only part of what this call site renders.
+      if (hasDynamicText(n)) {
+        out.push({ current: whole, splice: () => ({ from: 0, to: 0, text: '' }), shadow: true });
+        return;
+      }
       const own: TextCandidate[] = [];
       collectTextCandidates(n, own);
       out.push(...own);
-      // The whole text is kept as rendered so a preserved-whitespace prevText
-      // still finds it; matching collapses it when that is allowed. A call site
-      // whose text spans markup — even inside a single wrapper — only counts
-      // through this shadow, so it must still weigh in on ambiguity.
-      const whole = textRangeContent(collectTextRangeParts(n));
-      const collapsed = collapseText(whole);
+      // A call site whose text spans markup — even inside a single wrapper —
+      // only counts through this shadow, so it must still weigh in on ambiguity.
       if (
         collapsed !== '' &&
         !own.some((candidate) => collapseText(candidate.current) === collapsed)
@@ -1061,7 +1135,7 @@ function collectArrayMapCandidates(ast: t.Node, element: t.JSXElement): TextCand
   return out;
 }
 
-function hasOwnText(element: t.JSXElement): boolean {
+function hasOwnText(element: JsxParent): boolean {
   const own: TextCandidate[] = [];
   collectTextCandidates(element, own);
   return own.length > 0;
@@ -1113,10 +1187,12 @@ function buildTextSplice(
   element: t.JSXElement,
   value: string,
   prevText?: string,
-): Splice | { error: string } {
+): Splice | { error: string; code?: TextRefusal } {
   const candidates = collectElementTextCandidates(ast, element);
   if (candidates.every((candidate) => candidate.shadow)) {
-    return { error: 'element has no editable text' };
+    return hasDynamicText(element)
+      ? { error: DYNAMIC_TEXT_ERROR, code: 'dynamic-text' }
+      : { error: 'element has no editable text' };
   }
   if (candidates.length === 1) {
     return candidates[0].splice(value);
@@ -1265,7 +1341,7 @@ export function planEdit(
   column: number,
   ops: EditOp[],
   exactLocation = false,
-): { ok: true; splices: Splice[] } | { ok: false; status: number; error: string } {
+): { ok: true; splices: Splice[] } | EditFailure {
   if (ops.length === 0) return { ok: true, splices: [] };
 
   const ast = parseSource(source);
@@ -1292,8 +1368,13 @@ export function planEdit(
     if (result) splices.push(result);
   }
 
+  const mixedText = hasMixedText(element);
+
   for (const op of ops) {
     if (op.kind !== 'set-text-range-style') continue;
+    if (mixedText && !mixedTextMatches(element, op.prevText)) {
+      return refuseDynamicText(ast, element);
+    }
     const result = buildTextRangeStyleSplices(
       ast,
       source,
@@ -1309,6 +1390,15 @@ export function planEdit(
 
   for (const op of ops) {
     if (op.kind !== 'set-text') continue;
+    if (mixedText) {
+      if (op.prevText === undefined || !mixedTextMatches(element, op.prevText)) {
+        return refuseDynamicText(ast, element);
+      }
+      const result = buildTextContentSplices(element, op.value, op.prevText);
+      if ('error' in result) return { ok: false, status: 422, error: result.error };
+      splices.push(...result);
+      continue;
+    }
     if (op.prevText !== undefined && (op.value.includes('\n') || op.prevText.includes('\n'))) {
       const richResult = buildTextContentSplices(element, op.value, op.prevText);
       if (!('error' in richResult)) {
@@ -1318,9 +1408,13 @@ export function planEdit(
     }
     const result = buildTextSplice(ast, element, op.value, op.prevText);
     if ('error' in result) {
-      if (op.prevText === undefined) return { ok: false, status: 422, error: result.error };
+      const refusal: EditFailure =
+        result.code === 'dynamic-text'
+          ? refuseDynamicText(ast, element)
+          : { ok: false, status: 422, error: result.error };
+      if (op.prevText === undefined) return refusal;
       const richResult = buildTextContentSplices(element, op.value, op.prevText);
-      if ('error' in richResult) return { ok: false, status: 422, error: result.error };
+      if ('error' in richResult) return refusal;
       splices.push(...richResult);
     } else {
       splices.push(result);

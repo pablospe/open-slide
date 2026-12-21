@@ -20,6 +20,8 @@ export type BatchEdit = {
 export type BatchEditResult = {
   ok: boolean;
   error?: string;
+  // Set when the planner refused the edit for a reason the client can name.
+  code?: string;
   created?: { line: number; column: number };
   jsx?: string;
 };
@@ -169,7 +171,8 @@ export function applyEditBatch(
       plan = planEdit(next, line, column, edit.ops as EditOp[], true);
     }
     if (!plan.ok) {
-      results.push({ ok: false, error: plan.error });
+      const code = 'code' in plan && typeof plan.code === 'string' ? plan.code : undefined;
+      results.push({ ok: false, error: plan.error, ...(code ? { code } : {}) });
       continue;
     }
     const result = plan.splices.length

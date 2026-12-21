@@ -238,6 +238,12 @@ export const ja: Locale = {
       'この <{tag}> は {file} ではなく、レイアウトまたはインポートしたコンポーネントから来ています。このファイルに書かれた要素を選択してください。',
     sharedInstancesHint:
       'この行から {count} 回レンダリングされています。スタイルの変更はすべてのコピーに適用されます。',
+    dynamicTextHint:
+      'コードで計算される動的なテキストを含むため、ここでは編集できません。ソースで編集してください。',
+    dynamicTextSharedHint:
+      '動的なテキストを含み、1 つの共有定義から {count} 回レンダリングされています。ソースで編集してください。',
+    textEditRefused:
+      'このテキストにはコードで計算される動的なテキストが含まれています。ソースで編集してください。',
     rotateHandle: '要素を回転',
     resizeHandle: 'サイズ変更（{handle}）',
     layoutSection: 'レイアウト',
